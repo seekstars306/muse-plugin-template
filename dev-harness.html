@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MusePluginHost Local Dev Harness</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0b0e14;
+    color: #e6edf3;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    background: #141923;
+    border-bottom: 1px solid #263042;
+    font-size: 13px;
+    flex-wrap: wrap;
+  }
+  .toolbar strong { color: #4ade80; margin-right: 6px; }
+  .toolbar select, .toolbar button {
+    background: #1d2534;
+    color: #e6edf3;
+    border: 1px solid #33415a;
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .stage {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+  }
+  .preview {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: radial-gradient(circle at top, #182030, #0b0e14);
+  }
+  iframe {
+    border: 1px solid #33415a;
+    border-radius: 14px;
+    background: #000;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    transition: width 0.2s, height 0.2s;
+  }
+  .console {
+    width: 340px;
+    border-left: 1px solid #263042;
+    background: #10151e;
+    display: flex;
+    flex-direction: column;
+  }
+  .console-head {
+    padding: 8px 12px;
+    font-size: 12px;
+    color: #8b99af;
+    border-bottom: 1px solid #263042;
+    display: flex;
+    justify-content: space-between;
+  }
+  .console-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    color: #b7c4d9;
+  }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <strong>MusePluginHost Dev Harness</strong>
+    <label>视口:
+      <select id="vpSelect">
+        <option value="mobile">手机 (390 × 844)</option>
+        <option value="desktop">桌面 (1024 × 720)</option>
+      </select>
+    </label>
+    <label>燃料模式:
+      <select id="modeSelect">
+        <option value="live">live（模拟流式回复）</option>
+        <option value="demo">demo（离线模式）</option>
+      </select>
+    </label>
+    <button id="btnReload">重新加载插件</button>
+    <button id="btnClearStorage">清空模拟存档</button>
+  </div>
+  <div class="stage">
+    <div class="preview">
+      <iframe id="pluginFrame" width="390" height="760"></iframe>
+    </div>
+    <div class="console">
+      <div class="console-head">
+        <span>Bridge 调用日志</span>
+        <button id="btnClearLog" style="background:none;border:none;color:#8b99af;cursor:pointer;">清空</button>
+      </div>
+      <div class="console-body" id="logBody"></div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const STORAGE_PREFIX = 'muse_dev_harness_storage:';
+  const frame = document.getElementById('pluginFrame');
+  const logBody = document.getElementById('logBody');
+  const vpSelect = document.getElementById('vpSelect');
+  const modeSelect = document.getElementById('modeSelect');
+
+  function log(msg) {
+    const ts = new Date().toLocaleTimeString();
+    logBody.textContent += `[${ts}] ${msg}\n`;
+    logBody.scrollTop = logBody.scrollHeight;
+  }
+
+  function buildMockHost() {
+    return {
+      bridgeVersion: 1,
+      getContext() {
+        const mode = modeSelect.value;
+        return {
+          fuelMode: mode,
+          accountName: mode === 'live' ? 'DevMockAccount' : '',
+          accountLoggedIn: mode === 'live',
+          platform: vpSelect.value
+        };
+      },
+      async sendTurn(prompt, opts = {}) {
+        log(`sendTurn(newChat=${!!opts.newChat}): ${prompt.slice(0, 80)}`);
+        if (modeSelect.value !== 'live') {
+          const err = new Error('DEMO_MODE');
+          err.code = 'DEMO_MODE';
+          throw err;
+        }
+        const reply = `【DevHarness 模拟流式回复】已收到你的提示词：「${prompt}」。你可以直接在 dev-harness.html 中自定义模拟返回，或打包 zip 导入 Muse Launcher 真机测试。`;
+        let acc = '';
+        for (const ch of reply) {
+          acc += ch;
+          if (typeof opts.onChunk === 'function') opts.onChunk(acc);
+          await new Promise((r) => setTimeout(r, 18));
+        }
+        return acc;
+      },
+      storage: {
+        async get(k) {
+          const v = localStorage.getItem(STORAGE_PREFIX + k);
+          log(`storage.get(${k}) => ${v}`);
+          return v;
+        },
+        async set(k, v) {
+          localStorage.setItem(STORAGE_PREFIX + k, String(v));
+          log(`storage.set(${k}, ${String(v).slice(0, 60)})`);
+        },
+        async remove(k) {
+          localStorage.removeItem(STORAGE_PREFIX + k);
+          log(`storage.remove(${k})`);
+        },
+        async clear() {
+          Object.keys(localStorage)
+            .filter((k) => k.startsWith(STORAGE_PREFIX))
+            .forEach((k) => localStorage.removeItem(k));
+          log('storage.clear()');
+        }
+      },
+      stt: {
+        isAvailable() { return true; },
+        start(cb = {}) {
+          log('stt.start() => 模拟输入语音文本');
+          setTimeout(() => cb.onResult && cb.onResult('这是模拟语音输入的测试文本'), 300);
+        },
+        stop() { log('stt.stop()'); }
+      },
+      tts: {
+        isAvailable() { return false; },
+        speak(text) { log(`tts.speak(${text})`); },
+        stop() { log('tts.stop()'); }
+      }
+    };
+  }
+
+  function applyViewport() {
+    if (vpSelect.value === 'mobile') {
+      frame.width = 390;
+      frame.height = Math.min(844, window.innerHeight - 90);
+    } else {
+      frame.width = Math.min(1024, window.innerWidth - 380);
+      frame.height = Math.min(720, window.innerHeight - 90);
+    }
+  }
+
+  function loadPlugin() {
+    applyViewport();
+    fetch('./index.html')
+      .then((r) => r.text())
+      .then((html) => {
+        frame.srcdoc = html;
+        frame.onload = () => {
+          try {
+            frame.contentWindow.MusePluginHost = buildMockHost();
+            log('Injected mock MusePluginHost (if script already ran on load, reload via server for pre-load injection)');
+          } catch (e) {
+            log(`Inject error: ${e.message}`);
+          }
+        };
+      })
+      .catch(() => {
+        log('请通过本地 HTTP 服务打开本页面，例如：python3 -m http.server 8000');
+      });
+  }
+
+  // Better: expose host before iframe executes scripts using srcdoc head injection
+  function loadPluginPreInjected() {
+    applyViewport();
+    window.__MUSE_MOCK_HOST__ = buildMockHost();
+    fetch('./index.html')
+      .then((r) => r.text())
+      .then((html) => {
+        const shim = '<script>window.MusePluginHost = window.parent.__MUSE_MOCK_HOST__;<\/script>';
+        const patched = html.includes('<head>') ? html.replace('<head>', '<head>' + shim) : shim + html;
+        frame.srcdoc = patched;
+        log(`Loaded index.html (mode=${modeSelect.value}, viewport=${vpSelect.value})`);
+      })
+      .catch(() => {
+        log('请通过本地 HTTP 服务打开本页面，例如：python3 -m http.server 8000');
+      });
+  }
+
+  vpSelect.addEventListener('change', applyViewport);
+  modeSelect.addEventListener('change', loadPluginPreInjected);
+  document.getElementById('btnReload').addEventListener('click', loadPluginPreInjected);
+  document.getElementById('btnClearStorage').addEventListener('click', () => {
+    window.__MUSE_MOCK_HOST__ && window.__MUSE_MOCK_HOST__.storage.clear();
+    loadPluginPreInjected();
+  });
+  document.getElementById('btnClearLog').addEventListener('click', () => { logBody.textContent = ''; });
+
+  loadPluginPreInjected();
+})();
+</script>
+</body>
+</html>

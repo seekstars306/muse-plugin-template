@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>My Muse Plugin</title>
+<style>
+  :root {
+    --bg: #0f131a;
+    --panel: #171d27;
+    --border: #2a3342;
+    --text: #e8edf5;
+    --muted: #8a95a8;
+    --accent: #4ade80;
+    --accent-dim: rgba(74, 222, 128, 0.14);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom);
+  }
+  .wrap {
+    width: 100%;
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 18px 0 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    flex: 1;
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  h1 { font-size: 16px; font-weight: 600; }
+  .badge {
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--accent-dim);
+    color: var(--accent);
+    border: 1px solid rgba(74, 222, 128, 0.3);
+  }
+  .log {
+    flex: 1;
+    min-height: 260px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .msg {
+    padding: 10px 12px;
+    border-radius: 10px;
+    line-height: 1.55;
+    font-size: 14px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .msg.user { background: #223047; align-self: flex-end; max-width: 86%; }
+  .msg.ai { background: #1d2430; border: 1px solid var(--border); align-self: flex-start; max-width: 92%; }
+  form { display: flex; gap: 8px; }
+  input {
+    flex: 1;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 11px 12px;
+    font-size: 14px;
+    outline: none;
+  }
+  input:focus { border-color: var(--accent); }
+  button {
+    background: var(--accent);
+    color: #09110c;
+    border: none;
+    border-radius: 10px;
+    padding: 0 16px;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  button.secondary {
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 0 12px;
+  }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .footer-note { font-size: 12px; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>我的 Muse 插件</h1>
+      <span class="badge" id="statusBadge">检测宿主中…</span>
+    </header>
+
+    <div class="log" id="chatLog"></div>
+
+    <form id="askForm">
+      <button type="button" class="secondary" id="btnMic" title="语音输入">🎤</button>
+      <input id="promptInput" type="text" placeholder="输入一句提示词测试 MusePluginHost.sendTurn…" autocomplete="off" />
+      <button type="submit" id="btnSend">发送</button>
+    </form>
+
+    <div class="footer-note" id="saveInfo">本地存档轮数：0</div>
+  </div>
+
+<script>
+(() => {
+  const host = window.MusePluginHost;
+  const $ = (id) => document.getElementById(id);
+
+  let turns = 0;
+  let busy = false;
+  let firstTurn = true;
+
+  function appendMsg(role, text) {
+    const el = document.createElement('div');
+    el.className = `msg ${role}`;
+    el.textContent = text;
+    $('chatLog').appendChild(el);
+    $('chatLog').scrollTop = $('chatLog').scrollHeight;
+    return el;
+  }
+
+  async function init() {
+    if (host && typeof host.getContext === 'function') {
+      const ctx = host.getContext() || {};
+      $('statusBadge').textContent = ctx.fuelMode === 'live'
+        ? `Muse · ${ctx.accountName || '已连接'}`
+        : '离线模式';
+    } else {
+      $('statusBadge').textContent = '独立浏览器预览';
+    }
+
+    if (host && host.storage) {
+      try {
+        const saved = await host.storage.get('turns');
+        turns = Number(saved || 0);
+      } catch (_) {}
+    }
+    $('saveInfo').textContent = `本地存档轮数：${turns}`;
+
+    if (!(host && host.stt && host.stt.isAvailable && host.stt.isAvailable())) {
+      $('btnMic').style.display = 'none';
+    }
+    appendMsg('ai', '插件模板已就绪。发送任意内容即可测试 MusePluginHost.sendTurn 流式对话与 storage 持久化。');
+  }
+
+  async function saveTurns() {
+    $('saveInfo').textContent = `本地存档轮数：${turns}`;
+    if (host && host.storage) {
+      try { await host.storage.set('turns', String(turns)); } catch (_) {}
+    }
+  }
+
+  $('askForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const prompt = $('promptInput').value.trim();
+    if (!prompt || busy) return;
+
+    $('promptInput').value = '';
+    appendMsg('user', prompt);
+    const replyEl = appendMsg('ai', '……');
+
+    busy = true;
+    $('btnSend').disabled = true;
+
+    try {
+      const ctx = host && host.getContext ? host.getContext() : null;
+      if (host && typeof host.sendTurn === 'function' && ctx && ctx.fuelMode === 'live') {
+        const finalText = await host.sendTurn(prompt, {
+          newChat: firstTurn,
+          onChunk: (partial) => {
+            replyEl.textContent = partial;
+            $('chatLog').scrollTop = $('chatLog').scrollHeight;
+          }
+        });
+        firstTurn = false;
+        replyEl.textContent = finalText || replyEl.textContent;
+      } else {
+        await new Promise((r) => setTimeout(r, 350));
+        replyEl.textContent = `[本地离线回显] 已收到：${prompt}\n（接入 Muse 账号或在 dev-harness.html 中切换 Live 模式即可体验真实流式输出）`;
+      }
+      turns += 1;
+      await saveTurns();
+    } catch (err) {
+      replyEl.textContent = `调用失败：${err && err.message ? err.message : String(err)}`;
+    } finally {
+      busy = false;
+      $('btnSend').disabled = false;
+    }
+  });
+
+  $('btnMic').addEventListener('click', () => {
+    if (!(host && host.stt)) return;
+    host.stt.start({
+      onPartial: (text) => { $('promptInput').value = text; },
+      onResult: (text) => { $('promptInput').value = text; },
+      onError: () => {}
+    });
+  });
+
+  init();
+})();
+</script>
+</body>
+</html>

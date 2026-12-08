@@ -1,0 +1,66 @@
+name: Build & Publish Plugin Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Validate and pack plugin zip
+        id: pack
+        run: |
+          TAG=""
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          python3 scripts/pack_release.py --repo "${GITHUB_REPOSITORY}" --tag "${TAG}"
+          PID=$(python3 -c 'import json; print(json.load(open("manifest.json"))["id"])')
+          VER=$(python3 -c 'import json; print(json.load(open("manifest.json"))["version"])')
+          echo "plugin_id=${PID}" >> "$GITHUB_OUTPUT"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PID="${{ steps.pack.outputs.plugin_id }}"
+          VER="${{ steps.pack.outputs.version }}"
+          TAG="${GITHUB_REF_NAME}"
+          NOTES_FILE="dist/release-notes.md"
+          cat > "${NOTES_FILE}" <<EOF
+          ## ${PID} ${TAG}
+
+          ### 提交到官方插件商店（审核发版）
+          复制下方内容更新 [muse-launcher-plugins](https://github.com/seekstars306/muse-launcher-plugins) 中的 \`registry/${PID}.json\` 并提 PR：
+
+          \`\`\`json
+          $(cat dist/registry-entry.json)
+          \`\`\`
+          EOF
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "dist/${PID}-v${VER}.zip" "dist/${PID}-v${VER}.zip.sha256" --clobber
+            gh release edit "${TAG}" --notes-file "${NOTES_FILE}"
+          else
+            gh release create "${TAG}" "dist/${PID}-v${VER}.zip" "dist/${PID}-v${VER}.zip.sha256" \
+              --title "${PID} ${TAG}" \
+              --notes-file "${NOTES_FILE}"
+          fi

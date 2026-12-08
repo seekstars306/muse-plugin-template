@@ -1,0 +1,17 @@
+{
+  "id": "my-muse-plugin",
+  "name": "我的 Muse 插件",
+  "nameEn": "My Muse Plugin",
+  "version": "0.1.0",
+  "bridgeVersion": 1,
+  "platform": "multi",
+  "entry": "index.html",
+  "author": "your-github-username",
+  "description": "基于 MusePluginHost v1 模板创建的示例插件，展示 AI 对话、本地存档与语音输入。",
+  "descriptionEn": "Starter Muse Launcher plugin demonstrating MusePluginHost v1 AI chat, persistent storage, and voice input.",
+  "permissions": [
+    "muse.fuel",
+    "storage",
+    "stt"
+  ]
+}
