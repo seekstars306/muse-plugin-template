@@ -56,11 +56,18 @@ jobs:
           \`\`\`
           EOF
 
+          ASSETS=("dist/${PID}-v${VER}.zip" "dist/${PID}-v${VER}.zip.sha256")
+          for thumb in dist/${PID}-v${VER}-thumb.*; do
+            if [ -f "${thumb}" ]; then
+              ASSETS+=("${thumb}")
+            fi
+          done
+
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" "dist/${PID}-v${VER}.zip" "dist/${PID}-v${VER}.zip.sha256" --clobber
+            gh release upload "${TAG}" "${ASSETS[@]}" --clobber
             gh release edit "${TAG}" --notes-file "${NOTES_FILE}"
           else
-            gh release create "${TAG}" "dist/${PID}-v${VER}.zip" "dist/${PID}-v${VER}.zip.sha256" \
+            gh release create "${TAG}" "${ASSETS[@]}" \
               --title "${PID} ${TAG}" \
               --notes-file "${NOTES_FILE}"
           fi

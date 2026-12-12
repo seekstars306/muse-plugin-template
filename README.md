@@ -6,7 +6,7 @@
 ## 1. 快速开始（本地开发）
 
 1. 点击 **Use this template** 创建你的插件仓库，克隆到本地。
-2. 编辑 `manifest.json`（修改 `id`、`name`、`author`、`version`、`platform`、`permissions`）与 `index.html`。
+2. 编辑 `manifest.json`（修改 `id`、`name`、`author`、`version`、`platform`、`thumbnail`、`permissions`）与 `index.html`，并替换根目录的 `thumbnail.png`（推荐 `16:9` 比例如 `800×450` / `640×360`，PNG/JPG/WebP，≤ 512 KB，用于插件市场封面与已安装卡片预览）。
 3. 启动本地静态服务并打开 `dev-harness.html` 即可在浏览器中模拟 `MusePluginHost`（含手机/桌面视口切换、流式回复、模拟存档与调用日志）：
    ```bash
    python3 -m http.server 8000
