@@ -48,3 +48,13 @@
 - `MusePluginHost.storage.get(key) / set(key, val) / remove(key) / clear()`（需 `storage`）：插件独立持久化存储；
 - `MusePluginHost.stt.isAvailable() / start(callbacks) / stop()`（需 `stt`）：原生语音听写；
 - `MusePluginHost.tts.*`（需 `tts`）：原生系统语音播报。
+
+## 🙏 致谢与相关链接
+
+特别感谢 **[LINUX DO](https://linux.do/)** 社区以及各位佬友在插件开发与生态讨论中给予的灵感、测试与支持！
+
+- [LINUX DO](https://linux.do/) — 交流、讨论与反馈社区
+- [Muse Launcher Plugins Registry](https://github.com/seekstars306/muse-launcher-plugins) — 官方扩展插件商店索引库
+- [Muse Launcher for Android](https://github.com/seekstars306/muse-launcher) — Android 版客户端
+- [Muse Launcher for Windows](https://github.com/seekstars306/muse-launcher-windows) — Windows 桌面版客户端
+- [Muse Launcher for iOS](https://github.com/seekstars306/muse-launcher-ios) — iOS / iPadOS 原生客户端
